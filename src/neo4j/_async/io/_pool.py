@@ -20,7 +20,6 @@ import abc
 import asyncio
 import logging
 import math
-import sys
 from collections import (
     defaultdict,
     deque,
@@ -258,6 +257,13 @@ class AsyncIOPool(abc.ABC, t.Generic[_TCon]):
             if handled:
                 error._retryable = True
 
+    def _raise_acquisition_timed_out(self, deadline) -> t.Never:
+        log.debug("[#0000]  _: <POOL> acquisition timed out")
+        raise ConnectionAcquisitionTimeoutError(
+            "failed to obtain a connection from the pool within "
+            f"{deadline.original_timeout!r}s (timeout)"
+        )
+
 
 class AsyncBoltPool(AsyncIOPool[AsyncBolt], abc.ABC):
     """A collection of connections to one or more server addresses."""
@@ -346,7 +352,8 @@ class AsyncBoltPool(AsyncIOPool[AsyncBolt], abc.ABC):
                 continue  # try again with a new connection
             else:
                 return connection
-        return None
+        self._raise_acquisition_timed_out(deadline)
+        t.assert_never(None)  # unreachable, fixes false-positive RET503 lint
 
     def _acquire_new_later(self, address, auth, deadline):
         async def connection_creator():
@@ -541,11 +548,8 @@ class AsyncBoltPool(AsyncIOPool[AsyncBolt], abc.ABC):
                     timeout == 0  # deadline expired
                     or not await self.cond.wait(timeout)
                 ):
-                    log.debug("[#0000]  _: <POOL> acquisition timed out")
-                    raise ConnectionAcquisitionTimeoutError(
-                        "failed to obtain a connection from the pool within "
-                        f"{deadline.original_timeout!r}s (timeout)"
-                    )
+                    self._raise_acquisition_timed_out(deadline)
+
         log.debug("[#0000]  _: <POOL> trying to hand out new connection")
         return await connection_creator()
 
@@ -1139,33 +1143,12 @@ class AsyncRoutedBoltPool(AsyncBoltPool):
 
             # None of the routers have been successful, so just fail
             log.error("Unable to retrieve routing information")
-            if sys.version_info >= (3, 11):
-                e = ExceptionGroup(  # noqa: F821 # version guard in place
-                    "All routing table requests failed", errors
-                )
-            else:
-                e = None
-                for error in errors:
-                    if e is None:
-                        e = error
-                        continue
-                    cause = error
-                    seen_causes = {id(cause)}
-                    while True:
-                        next_cause = getattr(cause, "__cause__", None)
-                        if next_cause is None:
-                            break
-                        if id(next_cause) in seen_causes:
-                            # Avoid infinite recursion in case of circular
-                            # references.
-                            break
-                        cause = next_cause
-                        seen_causes.add(id(cause))
-                    cause.__cause__ = e
-                    e = error
+            exc_group = ExceptionGroup(
+                "All routing table requests failed", errors
+            )
             raise ServiceUnavailable(
                 "Unable to retrieve routing information"
-            ) from e
+            ) from exc_group
 
     async def update_connection_pool(self):
         async with self.refresh_lock:
@@ -1471,11 +1454,7 @@ class AsyncHttpV2Pool(AsyncIOPool["AsyncHttpConnection"]):
         auth_manager = auth.auth or self.pool_config.auth
 
         if not await async_acquire_bounded_semaphore(self._semaphore, timeout):
-            log.debug("[#0000]  _: <POOL> acquisition timed out")
-            raise ConnectionAcquisitionTimeoutError(
-                "failed to obtain a connection from the pool within "
-                f"{deadline.original_timeout!r}s (timeout)"
-            )
+            self._raise_acquisition_timed_out(deadline)
         try:
             connection = await self.opener(
                 self.address, auth_manager, deadline

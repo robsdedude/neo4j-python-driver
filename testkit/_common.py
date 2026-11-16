@@ -26,6 +26,10 @@ TEST_BACKEND_VERSION = os.getenv("TEST_BACKEND_VERSION", "python")
 TEST_TOX_FACTORS = os.getenv("TEST_TOX_FACTORS", "")
 DRIVER_TIME_WARP = os.getenv("DRIVER_TIME_WARP")
 IS_HTTP = os.getenv("TEST_NEO4J_SCHEME") in {"http", "https"}
+# Pip version(s) not vulnerable to broken eMudhra root CAs
+PIP_REQUIREMENT = ("pip>=26.2.2",)
+
+COV_FACTOR_ARGS = ("-f", "cov_clean", "-f", "cov_report")
 
 
 def run(args, env=None):
@@ -63,3 +67,6 @@ def get_tox_factor_args(base_factor: str):
         for factor in TEST_TOX_FACTORS.split()
         for arg in ("-f", f"{factor}-{base_factor}")
     ) or ("-f", base_factor)
+
+
+PREP_FACTORS = get_tox_factor_args("prepare")
