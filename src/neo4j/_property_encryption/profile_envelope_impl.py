@@ -17,19 +17,9 @@
 from __future__ import annotations
 
 import os
-from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .. import _typing as t
-from .._codec.packstream import (
-    PackableBuffer,
-    Structure as PackstreamStructure,
-    UnpackableBuffer,
-)
-from .._codec.packstream.v2 import (
-    Packer as PackStreamV2Packer,
-    Unpacker as PackStreamV2Unpacker,
-)
 from .._codec.property_encryption import (
     BoltEncodingScheme,
     SchemeVersion,
@@ -70,7 +60,7 @@ class MetaData(t.TypedDict):
 def load_metadata(data: dict[str, object]) -> MetaData:
     key_id = _get_meta(str, data, "key_id")
     iv = _get_meta(bytes, data, "iv")
-    aad = _get_meta(bytes, data, "aad")
+    aad = _get_meta(bytes, data, "aad", default=b"")
     if (
         "aad_encoding_scheme_major" in data
         or "aad_encoding_scheme_minor" in data
@@ -94,11 +84,20 @@ def load_metadata(data: dict[str, object]) -> MetaData:
     )
 
 
-def _get_meta(typ: type[T], metadata: dict[str, object], key: str) -> T:
+def _get_meta(
+    typ: type[T],
+    metadata: dict[str, object],
+    key: str,
+    /,
+    *,
+    default: T | None = None,
+) -> T:
     if key not in metadata:
+        if default is not None:
+            return default
         raise ValueError(f"Encrypted value does not contain {key!r} metadata.")
     value = metadata[key]
-    if not isinstance(value, typ):
+    if type(value) is not typ:
         raise TypeError(
             f"Encrypted value contains invalid {key!r} metadata: "
             f"{type(value)} (expected {typ})."
@@ -121,6 +120,7 @@ def encrypt(
         metadata["aad_encoding_scheme_major"] = add_enc_ver.major
         metadata["aad_encoding_scheme_minor"] = add_enc_ver.minor
     encryption_res = _encrypt_encoded_value(value_enc, key, encdoed_aad)
+    metadata["iv"] = encryption_res.iv
     return EncryptedStruct(
         profile_type=PROFILE_NAME,
         profile_version=PROFILE_VERSION,
@@ -131,16 +131,6 @@ def encrypt(
         type_encoding_scheme_minor=value_enc_ver.minor,
         metadata=metadata,
     )
-
-
-@contextmanager
-def _wrap_decode_error(*excs: type[Exception]) -> t.Generator[None]:
-    try:
-        yield
-    except excs as e:
-        raise ValueError(
-            "Failed to decode encrypted value as a packstream structure"
-        ) from e
 
 
 def decrypt(
@@ -193,8 +183,8 @@ def _encrypt_encoded_value(
 ) -> _EncryptionResult:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    if len(key) != 256:
-        raise ValueError(f"Invalid key length: {len(key)} (must be 256).")
+    if len(key) != 32:
+        raise ValueError(f"Invalid key length: {len(key)} (must be 32).")
     iv = os.urandom(12)
     aesgcm = AESGCM(key)
     cipher_output = aesgcm.encrypt(iv, data, aad)
@@ -206,38 +196,20 @@ def _decrypt_encoded_value(
 ) -> bytes:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    if len(key) != 256:
-        raise ValueError(f"Invalid key length: {len(key)} (must be 256).")
+    if len(key) != 32:
+        raise ValueError(f"Invalid key length: {len(key)} (must be 32).")
     aesgcm = AESGCM(key)
     return aesgcm.decrypt(iv, cipher_output, aad)
 
 
-def _encode_packstream_structure(structure: PackstreamStructure) -> bytes:
-    buffer = PackableBuffer()
-    packer = PackStreamV2Packer(buffer)
-    packer.pack(structure)
-    return bytes(buffer.data)
-
-
-def _decode_packstream_structure(data: bytes) -> PackstreamStructure:
-    buffer = UnpackableBuffer(data)
-    unpacker = PackStreamV2Unpacker(buffer)
-    struct = unpacker.unpack()
-    if not isinstance(struct, PackstreamStructure):
-        raise TypeError(
-            f"Decoded value is not a packstream structure: {type(struct)}"
-        )
-    return struct
-
-
 def _recreate_aad(
     aad_choice: AadChoiceDecryption, metadata: MetaData
-) -> bytes | None:
-    meta_aad = metadata["aad"]
+) -> bytes:
     if aad_choice._value == AAD_CHOICE_USE_EXTERNAL:
-        return meta_aad
+        return metadata["aad"]
+    aad_value = aad_choice._value
     aad_version = SchemeVersion(
-        metadata.get("aad_encoding_scheme_major"),
-        metadata.get("aad_encoding_scheme_minor"),
+        metadata["aad_encoding_scheme_major"],
+        metadata["aad_encoding_scheme_minor"],
     )
-    return BoltEncodingScheme.recreate_encoded_add(meta_aad, aad_version)
+    return BoltEncodingScheme.recreate_encoded_add(aad_value, aad_version)
