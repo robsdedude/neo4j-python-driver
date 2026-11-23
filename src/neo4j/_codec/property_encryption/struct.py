@@ -38,13 +38,6 @@ class EncryptedStruct:
     type_encoding_scheme_minor: int
     metadata: dict[str, object]
 
-    def __post_init__(self) -> None:
-        sorted_metadata = {}
-        keys = sorted(self.metadata.keys(), key=lambda x: x.encode("utf-8"))
-        for key in keys:
-            sorted_metadata[key] = self.metadata[key]
-        self.metadata = sorted_metadata
-
     def as_packstream_structure(self) -> PackstreamStructure:
         return PackstreamStructure(
             b"e",
@@ -55,7 +48,7 @@ class EncryptedStruct:
             self.type_name,
             self.type_encoding_scheme_major,
             self.type_encoding_scheme_minor,
-            self.metadata,
+            _sorted_metadata(self.metadata),
         )
 
     @classmethod
@@ -77,29 +70,29 @@ class EncryptedStruct:
             type_encoding_scheme_minor,
             metadata,
         ) = structure.fields
-        if not isinstance(profile_type, str):
+        if type(profile_type) is not str:
             raise TypeError(f"Invalid profile_type: {profile_type}")
-        if not isinstance(profile_version, int):
+        if type(profile_version) is not int:
             raise TypeError(f"Invalid profile_version: {profile_version}")
-        if not isinstance(profile_name, str):
+        if type(profile_name) is not str:
             raise TypeError(f"Invalid profile_name: {profile_name}")
-        if not isinstance(cipher_output, bytes):
+        if type(cipher_output) is not bytes:
             raise TypeError(f"Invalid cipher_output: {cipher_output}")
-        if not isinstance(type_name, str):
+        if type(type_name) is not str:
             raise TypeError(f"Invalid type_name: {type_name}")
-        if not isinstance(type_encoding_scheme_major, int):
+        if type(type_encoding_scheme_major) is not int:
             raise TypeError(
                 "Invalid type_encoding_scheme_major: "
                 f"{type_encoding_scheme_major}"
             )
-        if not isinstance(type_encoding_scheme_minor, int):
+        if type(type_encoding_scheme_minor) is not int:
             raise TypeError(
                 "Invalid type_encoding_scheme_minor: "
                 f"{type_encoding_scheme_minor}"
             )
-        if not isinstance(metadata, dict):
+        if type(metadata) is not dict:
             raise TypeError(f"Invalid metadata: {metadata}")
-        if not all(isinstance(k, str) for k in metadata):
+        if not all(type(k) is str for k in metadata):
             raise TypeError(f"Invalid metadata: {metadata}")
         return cls(
             profile_type,
@@ -111,3 +104,11 @@ class EncryptedStruct:
             type_encoding_scheme_minor,
             metadata,
         )
+
+
+def _sorted_metadata(metadata: dict[str, object]) -> dict[str, object]:
+    sorted_metadata = {}
+    keys = sorted(metadata.keys(), key=lambda x: x.encode("utf-8"))
+    for key in keys:
+        sorted_metadata[key] = metadata[key]
+    return sorted_metadata
