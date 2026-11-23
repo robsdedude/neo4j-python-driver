@@ -209,9 +209,9 @@ exclude_also = [
     "def __repr__",
     "if self.debug:",
     "if DEBUG_ENABLED:",
-    "if (_?t(yping)\\.)?TYPE_CHECKING:",
+    "if (_t|t(yping)?\\.)?TYPE_CHECKING:",
     "raise NotImplementedError",
-    "if __name__ == .__main__.:",
+    "if __name__ == [\"']__main__[\"']:",
     "except ImportError",
     "@(_?t(yping)?\\.)?overload",
 ]

@@ -59,8 +59,8 @@ class AsyncKeyCacheFactory(_CacheFactory[bytes]):
         value = self._next_value
         self._next_value += 1
         pool = string.ascii_letters + string.digits
-        pre = random.choices(pool, k=4)
-        post = random.choices(pool, k=4)
+        pre = "".join(random.choices(pool, k=4))
+        post = "".join(random.choices(pool, k=4))
         return f"{pre}-{value:04d}-{post}".encode("ascii")
 
 
@@ -84,8 +84,8 @@ class AsyncKeyAliasCacheFactory(_CacheFactory[str]):
         value = self._next_value
         self._next_value += 1
         pool = string.ascii_letters + string.digits
-        pre = random.choices(pool, k=4)
-        post = random.choices(pool, k=4)
+        pre = "".join(random.choices(pool, k=4))
+        post = "".join(random.choices(pool, k=4))
         return f"{pre}-{value:04d}-{post}"
 
 
@@ -123,6 +123,8 @@ def _make_keys(n: int) -> list[str]:
 def _set_values(
     cache: _Cache[T_V], keys: t.Sequence[str], factory: _CacheFactory[T_V]
 ) -> list[T_V]:
+    if isinstance(keys, str):
+        raise TypeError("keys must not be a string")
     values = []
     for key in keys:
         value = factory.next_value()
@@ -136,12 +138,15 @@ def _assert_cache_contains(
     expected_keys: t.Sequence[str],
     expected_values: t.Sequence[T_V] | None,
 ) -> None:
+    if isinstance(expected_keys, str):
+        raise TypeError("expected_keys must not be a string")
     if expected_values is not None and len(expected_keys) != len(
         expected_values
     ):
         raise ValueError("expected_keys must not contain duplicates")
     for i, key in enumerate(expected_keys):
         value = cache.get(key)
+        assert value is not None
         if expected_values is not None:
             assert value is expected_values[i]
 
@@ -149,6 +154,8 @@ def _assert_cache_contains(
 def _assert_cache_does_not_contain(
     cache: _Cache[T_V], absent_keys: t.Sequence[str]
 ) -> None:
+    if isinstance(absent_keys, str):
+        raise TypeError("absent_keys must not be a string")
     for key in absent_keys:
         assert cache.get(key) is None
 
@@ -156,6 +163,8 @@ def _assert_cache_does_not_contain(
 def _assert_cache_internal_keys(
     cache: _Cache[T_V] | _BijectiveCache[T_V], expected_keys: t.Sequence[str]
 ) -> None:
+    if isinstance(expected_keys, str):
+        raise TypeError("expected_keys must not be a string")
     assert sorted(cache._cache) == sorted(expected_keys)
     if isinstance(cache, _BijectiveCache):
         assert cache._inv_cache is not None
@@ -198,18 +207,24 @@ def test_stores_values(cache_factory: T_cache_factory[T_V]) -> None:
     )
 
 
-@freezegun.freeze_time()
 def test_overflow_drops_least_recently_used_entry(
     cache_factory: T_cache_factory[T_V],
 ) -> None:
-    cache = cache_factory(ttl=0.001, size=3)
-    keys = _make_keys(4)
+    ttl = 2
+    tick = 0.001
+    with freezegun.freeze_time() as frozen_time:
+        cache = cache_factory(ttl=ttl, size=3)
+        keys = _make_keys(4)
 
-    _set_values(cache, keys[:3], cache_factory)
-    cache.get(keys[0])  # keys[1] is now the most recently used
+        _set_values(cache, keys[:3], cache_factory)
+        frozen_time.tick(tick)
+        cache.get(keys[0])  # keys[1] is now the least recently used
 
-    _assert_cache_does_not_contain(cache, keys[1])
-    _assert_cache_contains(cache, (keys[0], *keys[2:]), None)
+        _set_values(cache, keys[3:], cache_factory)
+
+        _assert_cache_internal_keys(cache, (keys[0], *keys[2:]))
+        _assert_cache_does_not_contain(cache, (keys[1],))
+        _assert_cache_contains(cache, (keys[0], *keys[2:]), None)
 
 
 def test_get_respects_ttl(cache_factory: T_cache_factory[T_V]) -> None:
