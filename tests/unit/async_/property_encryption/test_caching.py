@@ -305,6 +305,7 @@ def test_invalid_size_raises(
         cache_factory(ttl=1, size=size)
 
 
+@freezegun.freeze_time()
 def test_forget(cache_factory: T_cache_factory[T_V]) -> None:
     cache = cache_factory(ttl=0.001, size=10)
     keys = _make_keys(3)
@@ -317,6 +318,7 @@ def test_forget(cache_factory: T_cache_factory[T_V]) -> None:
     _assert_cache_does_not_contain(cache, (keys[1],))
 
 
+@freezegun.freeze_time()
 def test_forget_missing_key(cache_factory: T_cache_factory[T_V]) -> None:
     cache = cache_factory(ttl=0.001, size=10)
     keys = _make_keys(4)
@@ -327,6 +329,7 @@ def test_forget_missing_key(cache_factory: T_cache_factory[T_V]) -> None:
     _assert_cache_contains(cache, keys[:-1], values)
 
 
+@freezegun.freeze_time()
 def test_forget_value(alias_cache_factory: AsyncKeyAliasCacheFactory) -> None:
     cache = alias_cache_factory(ttl=0.001, size=10)
     keys = _make_keys(3)
@@ -339,13 +342,15 @@ def test_forget_value(alias_cache_factory: AsyncKeyAliasCacheFactory) -> None:
     _assert_cache_does_not_contain(cache, (keys[1],))
 
 
+@freezegun.freeze_time()
 def test_forget_value_missing_value(
     alias_cache_factory: AsyncKeyAliasCacheFactory,
 ) -> None:
     cache = alias_cache_factory(ttl=0.001, size=10)
     keys = _make_keys(4)
     values = _set_values(cache, keys[:-1], alias_cache_factory)
+    extra_value = alias_cache_factory.next_value()
 
-    cache.forget(values[-1])
+    cache.forget_value(extra_value)
 
     _assert_cache_contains(cache, keys[:-1], values)
