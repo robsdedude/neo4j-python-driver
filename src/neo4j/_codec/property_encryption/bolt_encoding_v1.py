@@ -86,14 +86,14 @@ class BoltEncodingSchemeV1(BoltEncodingScheme):
         if isinstance(value, str):
             return SchemeVersion(1, 0), "STRING"
         if isinstance(value, Time):
-            if value.tz is None:
+            if value.tzinfo is None:
                 return SchemeVersion(1, 0), "LOCAL TIME"
             else:
                 return SchemeVersion(1, 0), "ZONED TIME"
         if isinstance(value, Duration):
             return SchemeVersion(1, 0), "DURATION"
         if isinstance(value, DateTime):
-            if value.tz is None:
+            if value.tzinfo is None:
                 return SchemeVersion(1, 0), "LOCAL DATETIME"
             else:
                 return SchemeVersion(1, 0), "ZONED DATETIME"
@@ -117,9 +117,16 @@ class BoltEncodingSchemeV1(BoltEncodingScheme):
             if not all(type(elem) is first_elem_type for elem in value):
                 cls._raise_for_mixed_list(value)
             if isinstance(first_elem, (DateTime, Time)):
-                first_has_tz = first_elem.tz is not None
+                first_has_tz = first_elem.tzinfo is not None
                 if not all(
-                    (elem.tz is not None) == first_has_tz for elem in value
+                    (elem.tzinfo is not None) == first_has_tz for elem in value
+                ):
+                    cls._raise_for_mixed_list(value)
+            if isinstance(first_elem, Point):
+                srid = first_elem.srid
+                dim = len(first_elem)
+                if not all(
+                    elem.srid == srid and len(elem) == dim for elem in value
                 ):
                     cls._raise_for_mixed_list(value)
             inner_type_baseline, _ = cls._type_baseline(
