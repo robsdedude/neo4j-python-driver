@@ -78,14 +78,18 @@ async def test_encrypt(
     struct = mocked_encrypt_primitive.call_return_values[0]
     mocked_struct_encode.assert_called_once_with(struct)
     assert encypted is mocked_struct_encode.call_return_values[0]
-    expect_key_from_cache = alias_cache_hit if by_alias else key_cache_hit
+    expect_key_from_cache = (
+        alias_cache_hit and key_cache_hit if by_alias else key_cache_hit
+    )
     if expect_key_from_cache:
-        encap_service.assert_not_called()
-        key_repo.assert_not_called()
+        assert not encap_service.mock_calls
+        assert not key_repo.mock_calls
     else:
-        if by_alias:
+        if by_alias and not alias_cache_hit:
+            key_repo.find_by_id.assert_not_called()  # type: ignore[attr-defined]
             key_repo.find_by_alias.assert_awaited_once_with(KEY_ALIAS)  # type: ignore[attr-defined]
         else:
+            key_repo.find_by_alias.assert_not_called()  # type: ignore[attr-defined]
             key_repo.find_by_id.assert_awaited_once_with(key_record.id)  # type: ignore[attr-defined]
         encap_service.decapsulate.assert_awaited_once_with(  # type: ignore[attr-defined]
             key.encapsulation, key.metadata
@@ -120,8 +124,8 @@ async def test_decrypt(
     mocked_load_metadata.assert_called_once_with(encrypted_struct.metadata)
     metadata = mocked_load_metadata.call_return_values[0]
     if key_cache_hit:
-        encap_service.assert_not_called()
-        key_repo.assert_not_called()
+        assert not encap_service.mock_calls
+        assert not key_repo.mock_calls
     else:
         key_repo.find_by_id.assert_awaited_once_with(metadata["key_id"])  # type: ignore[attr-defined]
         encap_service.decapsulate.assert_awaited_once_with(  # type: ignore[attr-defined]

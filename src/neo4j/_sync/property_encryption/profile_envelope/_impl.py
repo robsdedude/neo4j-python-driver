@@ -104,7 +104,7 @@ def _get_key_by_alias(
     key_id = profile._key_alias_cache.get(alias)
     if key_id is not None:
         log("using cached key alias %r -> %r", alias, key_id)
-        return _load_key_by_id(profile, key_id)
+        return _get_key_by_id(profile, key_id)
     else:
         return _load_key_by_alias(profile, alias)
 
