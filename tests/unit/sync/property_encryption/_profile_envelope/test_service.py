@@ -122,8 +122,7 @@ def test_encapsulate(
         side_effect=(iv, secret_key),
     )
 
-    with pytest.warns(PreviewWarning, match=r"\bProperty encryption\b"):
-        result = service.encapsulate(None)
+    result = service.encapsulate(None)
 
     assert result.secret_key == secret_key
     assert result.metadata == {"iv": base64.b64encode(iv).decode("utf-8")}
@@ -153,8 +152,7 @@ def test_encapsulate_rejects_options(
 def test_encapsulate_decapsulate_round_trip(
     service: _LocalKeyEncapsulationService,
 ) -> None:
-    with pytest.warns(PreviewWarning, match=r"\bProperty encryption\b"):
-        result = service.encapsulate(None)
+    result = service.encapsulate(None)
 
     secret_key = service.decapsulate(
         result.encapsulation, result.metadata
@@ -235,8 +233,7 @@ def test_decapsulate_rejects_tampered_encapsulation(
 ) -> None:
     from cryptography.exceptions import InvalidTag
 
-    with pytest.warns(PreviewWarning, match=r"\bProperty encryption\b"):
-        result = service.encapsulate(None)
+    result = service.encapsulate(None)
     tampered = bytes([result.encapsulation[0] ^ 1]) + result.encapsulation[1:]
 
     with pytest.raises(ValueError) as exc_info:
@@ -252,8 +249,7 @@ def test_key_roundtrip() -> None:
     service1 = _LocalKeyEncapsulationService(MASTER_KEY)
     service2 = _LocalKeyEncapsulationService(MASTER_KEY)
 
-    with pytest.warns(PreviewWarning, match=r"\bProperty encryption\b"):
-        result = service1.encapsulate(None)
+    result = service1.encapsulate(None)
     secret_key = service2.decapsulate(
         result.encapsulation, result.metadata
     )
@@ -269,8 +265,7 @@ def test_key_roundtrip_with_wrong_key() -> None:
     service1 = _LocalKeyEncapsulationService(MASTER_KEY)
     service2 = _LocalKeyEncapsulationService(MASTER_KEY2)
 
-    with pytest.warns(PreviewWarning, match=r"\bProperty encryption\b"):
-        result = service1.encapsulate(None)
+    result = service1.encapsulate(None)
 
     with pytest.raises(ValueError) as exc_info:
         service2.decapsulate(result.encapsulation, result.metadata)

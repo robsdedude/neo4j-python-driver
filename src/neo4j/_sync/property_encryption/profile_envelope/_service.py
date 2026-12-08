@@ -20,12 +20,17 @@ import abc
 import base64
 import os
 
-from .... import _typing as t  # noqa: TC001
-from ...._property_encryption.profile_envelope import (
-    KeyEncapsulationOptions,
-    KeyEncapsulationResult,
-)
+from .... import _typing as t
+from ...._property_encryption.profile_envelope import KeyEncapsulationResult
 from ...._warnings import preview
+
+
+if t.TYPE_CHECKING:
+    from ...._property_encryption.profile_envelope import (
+        KeyEncapsulationOptions,
+    )
+else:
+    KeyEncapsulationResult = KeyEncapsulationResult._without_warning
 
 
 __all__ = [
