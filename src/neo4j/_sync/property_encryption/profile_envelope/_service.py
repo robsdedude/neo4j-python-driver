@@ -118,7 +118,7 @@ class _LocalKeyEncapsulationService(KeyEncapsulationService):
 
         if not isinstance(master_key, bytes):
             raise TypeError(
-                "Master key must be bytes, got {type(master_key)}."
+                f"Master key must be bytes, got {type(master_key)}."
             )
         self._algo = AES256(master_key)
 
