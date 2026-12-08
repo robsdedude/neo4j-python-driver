@@ -285,6 +285,7 @@ def _configure_property_encryption_profiles(
                 # connection was closed before end of next message
                 return None
             if key not in backend.key_record_find_by_id_supplies:
+                _check_callback_error(key)
                 raise RuntimeError(
                     "Backend did not receive expected "
                     "EncapsulatedKeyRepositoryFindByIdCompleted "
@@ -308,6 +309,7 @@ def _configure_property_encryption_profiles(
                 # connection was closed before end of next message
                 return None
             if key not in backend.key_record_find_by_alias_supplies:
+                _check_callback_error(key)
                 raise RuntimeError(
                     "Backend did not receive expected "
                     "EncapsulatedKeyRepositoryFindByAliasCompleted "
@@ -336,6 +338,7 @@ def _configure_property_encryption_profiles(
                 # connection was closed before end of next message
                 raise RuntimeError("TestKit connection lost")
             if key not in backend.key_record_create_supplies:
+                _check_callback_error(key)
                 raise RuntimeError(
                     "Backend did not receive expected "
                     "EncapsulatedKeyRepositoryCreateCompleted "
@@ -358,6 +361,7 @@ def _configure_property_encryption_profiles(
                 # connection was closed before end of next message
                 return
             if key not in backend.key_record_set_alias_supplies:
+                _check_callback_error(key)
                 raise RuntimeError(
                     "Backend did not receive expected "
                     "EncapsulatedKeyRepositorySetAliasCompleted "
@@ -379,12 +383,18 @@ def _configure_property_encryption_profiles(
                 # connection was closed before end of next message
                 return
             if key not in backend.key_record_delete_supplies:
+                _check_callback_error(key)
                 raise RuntimeError(
                     "Backend did not receive expected "
                     "EncapsulatedKeyRepositoryDeleteCompleted "
                     f"message for id {key}"
                 )
             backend.key_record_delete_supplies.pop(key)
+
+    def _check_callback_error(key):
+        if key in backend.key_record_error_supplies:
+            exc = backend.key_record_error_supplies.pop(key)
+            raise exc
 
     property_encryption_profiles = []
     for profile in profiles:
@@ -447,13 +457,23 @@ def encapsulated_key_repository_delete_completed(backend, data):
 
 
 @request_handler
+def encapsulated_key_repository_error_completed(backend, data):
+    request_id = data["requestId"]
+    klass_name = data["errorType"]
+    message = str(data["detail"])
+    exc_klass = type(klass_name, (FrontendError,), {})
+    exc = exc_klass(message)
+    backend.key_record_delete_supplies[request_id] = exc
+
+
+@request_handler
 def encrypt_to_bytes(backend, data):
     def iv_generator():
         return bytes.fromhex(iv)
 
     driver = backend.drivers[data["driverId"]]
     value = fromtestkit.to_param(data["value"])
-    aad = data.get(data["aad"])
+    aad = data.get("aad")
     if aad is not None:
         aad = fromtestkit.to_param(data["aad"])
         with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):

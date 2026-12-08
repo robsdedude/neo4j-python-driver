@@ -79,6 +79,7 @@ class AsyncBackend:
         self.key_record_create_supplies = {}
         self.key_record_set_alias_supplies = {}
         self.key_record_delete_supplies = {}
+        self.key_record_error_supplies = {}
         # Collect all request handlers
         self._requestHandlers = {
             func.__handler_name__: func
