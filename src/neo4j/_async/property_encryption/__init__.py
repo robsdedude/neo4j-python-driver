@@ -25,6 +25,7 @@ from .profile_envelope import (
     AsyncEncapsulatedKeyRecordRepository,
     AsyncEnvelopePropertyEncryptionProfile,
     AsyncKeyEncapsulationService,
+    AsyncKeyEncapsulationServices,
 )
 from .property_encryption import (
     AsyncDriverHolder,
@@ -39,6 +40,7 @@ __all__ = [
     "AsyncKeyAliasCache",
     "AsyncKeyCache",
     "AsyncKeyEncapsulationService",
+    "AsyncKeyEncapsulationServices",
     "AsyncPropertyEncryption",
     "AsyncPropertyEncryptionProfile",
 ]

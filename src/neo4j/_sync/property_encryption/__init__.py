@@ -25,6 +25,7 @@ from .profile_envelope import (
     EncapsulatedKeyRecordRepository,
     EnvelopePropertyEncryptionProfile,
     KeyEncapsulationService,
+    KeyEncapsulationServices,
 )
 from .property_encryption import (
     DriverHolder,
@@ -39,6 +40,7 @@ __all__ = [
     "KeyAliasCache",
     "KeyCache",
     "KeyEncapsulationService",
+    "KeyEncapsulationServices",
     "PropertyEncryption",
     "PropertyEncryptionProfile",
 ]
