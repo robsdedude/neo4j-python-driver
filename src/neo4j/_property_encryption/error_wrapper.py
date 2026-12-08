@@ -49,8 +49,7 @@ def error_logger(message: str) -> t.Generator[None]:
     except Exception as e:
         if not logger.isEnabledFor(DEFAULT_LOG_LEVEL):
             raise
-        stacktrace = "".join(traceback.format_exception(e))
-        log(f"{message}: {e}\n{stacktrace}")
+        log(f"{message} {e.__cause__!r}")
         raise
 
 
