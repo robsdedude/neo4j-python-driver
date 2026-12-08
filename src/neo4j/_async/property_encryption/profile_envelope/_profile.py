@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 from .... import _typing as t
+from ...._property_encryption.logging import log
 from ...._warnings import preview
 from ..caching import (
     AsyncKeyAliasCache,
@@ -107,6 +108,21 @@ class AsyncEnvelopePropertyEncryptionProfile(AsyncPropertyEncryptionProfile):
 
         .. versionadded:: 6.5
         """
+        log(
+            (
+                "AsyncEnvelopePropertyEncryptionProfile(name=%r, "
+                "key_encapsulation_service=%r, key_repository=%r, "
+                "key_cache_max_size=%r, key_cache_ttl=%r, "
+                "key_alias_cache_max_size=%r, key_alias_cache_ttl=%r)"
+            ),
+            name,
+            key_encapsulation_service,
+            key_repository,
+            key_cache_max_size,
+            key_cache_ttl,
+            key_alias_cache_max_size,
+            key_alias_cache_ttl,
+        )
         self._name = name
         self._key_encapsulation_service = key_encapsulation_service
         self._key_repository = key_repository

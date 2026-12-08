@@ -21,6 +21,10 @@ import dataclasses
 from .... import _typing as t
 from ...._property_encryption import profile_envelope_impl
 from ...._property_encryption.impl import encode_encrypted_struct
+from ...._property_encryption.logging import log
+from ...._property_encryption.profile_envelope import (
+    LoggedEncapsulatedKeyRecord,
+)
 
 
 if t.TYPE_CHECKING:
@@ -50,6 +54,7 @@ async def encrypt(
     struct = profile_envelope_impl.encrypt(
         value, aad, key.key, key.id, profile.name
     )
+    log("encrypted: %r", struct)
     return encode_encrypted_struct(struct)
 
 
@@ -59,10 +64,13 @@ async def decrypt(
     profile: AsyncEnvelopePropertyEncryptionProfile,
 ) -> t.Any:
     metadata = profile_envelope_impl.load_metadata(struct.metadata)
+    log("decryption metadata: %r", metadata)
     key = await _get_key_by_id(profile, metadata["key_id"])
-    return profile_envelope_impl.decrypt(
+    value = profile_envelope_impl.decrypt(
         struct, metadata, aad, profile.name, key.key
     )
+    log("decrypted: %r", value)
+    return value
 
 
 @dataclasses.dataclass
@@ -85,6 +93,7 @@ async def _get_key_by_id(
 ) -> Key:
     decap_key = profile._key_cache.get(key_id)
     if decap_key is not None:
+        log("using cached key %r", key_id)
         return Key(key_id, decap_key)
     return await _load_key_by_id(profile, key_id)
 
@@ -94,6 +103,7 @@ async def _get_key_by_alias(
 ) -> Key:
     key_id = profile._key_alias_cache.get(alias)
     if key_id is not None:
+        log("using cached key alias %r -> %r", alias, key_id)
         return await _load_key_by_id(profile, key_id)
     else:
         return await _load_key_by_alias(profile, alias)
@@ -105,6 +115,7 @@ async def _load_key_by_id(
     key_repository = profile._key_repository
     encap_key = await key_repository.find_by_id(key_id)
     if encap_key is None:
+        log("key id %r not found in repository", key_id)
         profile._key_cache.forget(key_id)
         profile._key_alias_cache.forget_value(key_id)
         raise KeyError(f"Key not found by id {key_id!r}.")
@@ -117,6 +128,7 @@ async def _load_key_by_alias(
     key_repository = profile._key_repository
     encap_key = await key_repository.find_by_alias(alias)
     if encap_key is None:
+        log("key alias %r not found in repository", alias)
         profile._key_alias_cache.forget(alias)
         raise KeyError(f"Key not found by alias {alias!r}.")
     return await _decapsulate_key(profile, encap_key)
@@ -125,6 +137,7 @@ async def _load_key_by_alias(
 async def _decapsulate_key(
     profile: AsyncEnvelopePropertyEncryptionProfile, key: EncapsulatedKeyRecord
 ) -> Key:
+    log("decapsulating fetched key %r", LoggedEncapsulatedKeyRecord(key))
     if key.alias is not None:
         profile._key_alias_cache.set(key.alias, key.id)
     service = profile._key_encapsulation_service

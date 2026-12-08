@@ -13,10 +13,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from __future__ import annotations
 
 import inspect
+import traceback
+from contextlib import contextmanager
 from functools import wraps
 
+from .. import _typing as t
+from .._property_encryption.logging import (
+    DEFAULT_LOG_LEVEL,
+    log,
+    logger,
+)
 from ..exceptions import (
     DriverError,
     Neo4jError,
@@ -24,34 +33,60 @@ from ..exceptions import (
 )
 
 
+if t.TYPE_CHECKING:
+    TFunc = t.TypeVar("TFunc", bound=t.Callable[..., t.Any])
+
+
 __all__ = [
     "property_encryption_error_wrapper",
 ]
 
 
-def property_encryption_error_wrapper(message):
+@contextmanager
+def error_logger(message: str) -> t.Generator[None]:
+    try:
+        yield
+    except Exception as e:
+        if not logger.isEnabledFor(DEFAULT_LOG_LEVEL):
+            raise
+        stacktrace = "".join(traceback.format_exception(e))
+        log(f"{message}: {e}\n{stacktrace}")
+        raise
+
+
+def property_encryption_error_wrapper(
+    message: str,
+) -> t.Callable[[TFunc], TFunc]:
+    def log_error(e: Exception):
+        if not logger.isEnabledFor(DEFAULT_LOG_LEVEL):
+            return
+        stacktrace = "".join(traceback.format_exception(e))
+        log(f"{message}: {e}\n{stacktrace}")
+
     def decorator(func):
         if inspect.iscoroutinefunction(func):
 
             @wraps(func)
             async def inner(*args, **kwargs):
-                try:
-                    return await func(*args, **kwargs)
-                except (DriverError, Neo4jError):
-                    raise
-                except Exception as e:
-                    raise PropertyEncryptionError(message) from e
+                with error_logger(message):
+                    try:
+                        return await func(*args, **kwargs)
+                    except (DriverError, Neo4jError):
+                        raise
+                    except Exception as e:
+                        raise PropertyEncryptionError(message) from e
 
             return inner
 
         @wraps(func)
         def inner(*args, **kwargs):
-            try:
-                return func(*args, **kwargs)
-            except (DriverError, Neo4jError):
-                raise
-            except Exception as e:
-                raise PropertyEncryptionError(message) from e
+            with error_logger(message):
+                try:
+                    return func(*args, **kwargs)
+                except (DriverError, Neo4jError):
+                    raise
+                except Exception as e:
+                    raise PropertyEncryptionError(message) from e
 
         return inner
 

@@ -20,7 +20,12 @@ from .... import _typing as t
 from ...._property_encryption.error_wrapper import (
     property_encryption_error_wrapper,
 )
-from ...._property_encryption.profile_envelope import EncapsulatedKey
+from ...._property_encryption.logging import log
+from ...._property_encryption.profile_envelope import (
+    EncapsulatedKey,
+    LoggedEncapsulatedKeyRecord,
+    LoggedKeyEncapsulationResult,
+)
 
 
 if t.TYPE_CHECKING:
@@ -89,14 +94,25 @@ class EncapsulatedKeyManager:
             without an alias.
         :return: the created encapsulated key
         """
+        log(
+            "EncapsulatedKeyManager(%r).create(alias=%r, options=%r)",
+            self._profile.name,
+            alias,
+            options,
+        )
         encapsulation_result = (
             self._profile._key_encapsulation_service.encapsulate(options)
+        )
+        log(
+            "encapsulation result %r",
+            LoggedKeyEncapsulationResult(encapsulation_result),
         )
         key_record = self._profile._key_repository.create(
             alias,
             encapsulation_result.encapsulation,
             encapsulation_result.metadata,
         )
+        log("persisted key record %r", LoggedEncapsulatedKeyRecord(key_record))
         self._profile._key_cache.set(
             key_record.id, encapsulation_result.secret_key
         )
@@ -113,12 +129,19 @@ class EncapsulatedKeyManager:
         :return: the found encapsulated key or :data:`None` if no key with the
             given alias exists.
         """
+        log(
+            "EncapsulatedKeyManager(%r).find_by_alias(alias=%r)",
+            self._profile.name,
+            alias,
+        )
         key_id = self._profile._key_alias_cache.get(alias)
         if key_id is not None:
+            log("found in cache: alias %r -> key id %r", alias, key_id)
             return EncapsulatedKey(id=key_id, alias=alias)
         key_record = self._profile._key_repository.find_by_alias(alias)
         if key_record is None:
             return None
+        log("found in repository: %r", LoggedEncapsulatedKeyRecord(key_record))
         secret_key = (
             self._profile._key_encapsulation_service.decapsulate(
                 key_record.encapsulation, key_record.metadata
@@ -139,6 +162,12 @@ class EncapsulatedKeyManager:
         :param id: the key id to set the alias for.
         :param alias: the new key alias to assign.
         """
+        log(
+            "EncapsulatedKeyManager(%r).set_alias_by_id(id=%r, alias=%r)",
+            self._profile.name,
+            id,
+            alias,
+        )
         self._profile._key_repository.set_alias_by_id(id, alias)
         self._profile._key_alias_cache.set(alias, id)
 
@@ -151,6 +180,11 @@ class EncapsulatedKeyManager:
 
         :param id: the key id to delete the alias for.
         """
+        log(
+            "EncapsulatedKeyManager(%r).delete_alias_by_id(id=%r)",
+            self._profile.name,
+            id,
+        )
         self._profile._key_alias_cache.forget_value(id)
         self._profile._key_repository.set_alias_by_id(id, None)
 
@@ -161,6 +195,7 @@ class EncapsulatedKeyManager:
 
         :param id: the key id to delete.
         """
+        log("EncapsulatedKeyManager.delete_by_id(id=%r)", id)
         self._profile._key_cache.forget(id)
         self._profile._key_alias_cache.forget_value(id)
         self._profile._key_repository.delete_by_id(id)

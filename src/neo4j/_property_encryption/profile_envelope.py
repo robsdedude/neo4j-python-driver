@@ -28,6 +28,8 @@ __all__ = [
     "EncapsulatedKeyRecord",
     "KeyEncapsulationOptions",
     "KeyEncapsulationResult",
+    "LoggedEncapsulatedKeyRecord",
+    "LoggedKeyEncapsulationResult",
 ]
 
 
@@ -104,6 +106,21 @@ class KeyEncapsulationResult:
     """
 
 
+class LoggedKeyEncapsulationResult:
+    result: KeyEncapsulationResult
+
+    def __init__(self, result: KeyEncapsulationResult) -> None:
+        self.result = result
+
+    def __repr__(self) -> str:
+        return (
+            f"{self.result.__class__.__name__}("
+            "encapsulation=*****, "
+            f"metadata={self.result.metadata}, "
+            "secret_key=*****)"
+        )
+
+
 @preview("Property encryption is a preview feature.")
 @dataclasses.dataclass
 class EncapsulatedKey:
@@ -157,3 +174,19 @@ class EncapsulatedKeyRecord(EncapsulatedKey):
     :meth:`.AsyncKeyEncapsulationService.decapsulate()`) when decapsulating a
     key after fetching it.
     """
+
+
+class LoggedEncapsulatedKeyRecord:
+    record: EncapsulatedKeyRecord
+
+    def __init__(self, record: EncapsulatedKeyRecord) -> None:
+        self.record = record
+
+    def __repr__(self) -> str:
+        return (
+            f"{self.record.__class__.__name__}("
+            f"id={self.record.id}, "
+            f"alias={self.record.alias}, "
+            "encapsulation=*****, "
+            f"metadata={self.record.metadata})"
+        )

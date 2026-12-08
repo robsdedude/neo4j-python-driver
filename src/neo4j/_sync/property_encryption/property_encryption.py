@@ -26,6 +26,7 @@ from ..._property_encryption.error_wrapper import (
     property_encryption_error_wrapper,
 )
 from ..._property_encryption.impl import decode_encrypted_struct
+from ..._property_encryption.logging import log
 from . import profile_envelope
 from .profile_envelope import EnvelopePropertyEncryptionProfile
 
@@ -107,6 +108,13 @@ class PropertyEncryption:
         :param key_choice: the key to use for encryption.
         :return: the encrypted bytes
         """
+        log(
+            "encrypt: profile %r; key choice %r; encrypting %r; aad %r",
+            profile_name,
+            key_choice,
+            value,
+            aad,
+        )
         profile = _get_profile(self._driver, profile_name)
         if type(profile) is EnvelopePropertyEncryptionProfile:
             return profile_envelope.encrypt(
@@ -140,7 +148,13 @@ class PropertyEncryption:
         :param aad: the additional authenticated data to use for decryption.
         :return: the decrypted value
         """
-        struct = decode_encrypted_struct(value)
+        try:
+            struct = decode_encrypted_struct(value)
+        except Exception:
+            log("decrypting: value %r; aad %r", value, aad)
+            raise
+        else:
+            log("decrypting: value %r; aad %r", struct, aad)
         profile = _get_profile(self._driver, struct.profile_name)
         if type(profile) is EnvelopePropertyEncryptionProfile:
             return profile_envelope.decrypt(struct, aad, profile)
@@ -164,6 +178,7 @@ class PropertyEncryption:
             omitted.
         :return: a key manager instance
         """
+        log("requesting key manager for profile %r", profile_name)
         profile = _get_profile(self._driver, profile_name)
         if type(profile) is not EnvelopePropertyEncryptionProfile:
             raise TypeError(
@@ -182,15 +197,23 @@ def _get_profile(
     profiles = config.property_encryption_profiles
     if profile_name is None:
         if len(profiles) == 1:
-            return next(iter(profiles))
+            profile = next(iter(profiles))
+            log("using implicit profile %r: %r", profile.name, type(profile))
+            return profile
         else:
+            log(
+                "failed to use implicit profile; %s profiles configured",
+                len(profiles),
+            )
             raise KeyError(
                 "Multiple property encryption profiles are configured, "
                 "a profile name must be specified."
             )
     for profile in profiles:
         if profile.name == profile_name:
+            log("profile type: %r", type(profile))
             return profile
+    log("profile not found %r", profile_name)
     raise KeyError(
         f"Property encryption profile '{profile_name}' is not configured."
     )
