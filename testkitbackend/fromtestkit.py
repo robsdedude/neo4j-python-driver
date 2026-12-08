@@ -44,6 +44,11 @@ from neo4j.vector import (
 )
 
 from ._deprecated_imports import NotificationDisabledCategory
+from ._preview_imports import EncapsulatedKeyRecord
+from ._warning_check import (
+    PROPERTY_ENCRYPTION_WARNING,
+    warnings_check,
+)
 
 
 def to_cypher_and_params(data):
@@ -104,7 +109,7 @@ def to_param(m):
     if name == "CypherString":
         return str(data["value"])
     if name == "CypherBytes":
-        return bytearray([int(byte, 16) for byte in data["value"].split()])
+        return bytearray.fromhex(data["value"])
     if name == "CypherList":
         return [to_param(v) for v in data["value"]]
     if name == "CypherMap":
@@ -196,10 +201,7 @@ def to_param(m):
             nanoseconds=data["nanoseconds"],
         )
     if name == "CypherVector":
-        return Vector(
-            bytes([int(byte, 16) for byte in data["data"].split()]),
-            VectorDType(data["dtype"]),
-        )
+        return Vector(bytes.fromhex(data["data"]), VectorDType(data["dtype"]))
     if name == "CypherUUID":
         return uuid.UUID(data["value"])
     raise ValueError("Unknown param type " + name)
@@ -269,3 +271,17 @@ def set_notifications_config(config, data, expected_warnings=None):
             NotificationDisabledClassification[c]
             for c in data["notificationsDisabledClassifications"]
         ]
+
+
+def to_encapsulated_key_record(data, key):
+    record = data.get(key)
+    if record is None:
+        return None
+    record.mark_item_as_read("metadata", recursive=True)
+    with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+        return EncapsulatedKeyRecord(
+            id=record["id"],
+            alias=record.get("alias"),
+            encapsulation=bytes.fromhex(record["encapsulation"]),
+            metadata=record["metadata"],
+        )

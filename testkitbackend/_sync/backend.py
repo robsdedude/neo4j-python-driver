@@ -73,6 +73,12 @@ class Backend:
         self.key = 0
         self.fake_time = None
         self.fake_time_ticker = None
+        self.key_record_repositories = {}
+        self.key_record_find_by_id_supplies = {}
+        self.key_record_find_by_alias_supplies = {}
+        self.key_record_create_supplies = {}
+        self.key_record_set_alias_supplies = {}
+        self.key_record_delete_supplies = {}
         # Collect all request handlers
         self._requestHandlers = {
             func.__handler_name__: func

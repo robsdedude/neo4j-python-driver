@@ -196,7 +196,7 @@ def field(v):
     if isinstance(v, dict):
         return to("CypherMap", {k: field(x) for k, x in v.items()})
     if isinstance(v, (bytes, bytearray)):
-        return to("CypherBytes", " ".join(f"{byte:02x}" for byte in v))
+        return to("CypherBytes", v.hex(" "))
     if isinstance(v, Node):
         with warning_check(
             DeprecationWarning, "`id` is deprecated, use `element_id` instead"
@@ -307,10 +307,7 @@ def field(v):
     if isinstance(v, Vector):
         return {
             "name": "CypherVector",
-            "data": {
-                "dtype": v.dtype,
-                "data": " ".join(f"{byte:02x}" for byte in v.raw()),
-            },
+            "data": {"dtype": v.dtype, "data": v.raw().hex(" ")},
         }
     if isinstance(v, UnsupportedType):
         data = {

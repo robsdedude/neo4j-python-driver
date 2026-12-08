@@ -32,6 +32,7 @@
     "Feature:API:Driver:MaxConnectionLifetime": true,
     "Feature:API:Driver:NotificationsConfig": true,
     "Feature:API:Liveness.Check": true,
+    "Feature:API:PropertyEncryption": true,
     "Feature:API:Result.List": true,
     "Feature:API:Result.Peek": true,
     "Feature:API:Result.Single": true,

@@ -22,8 +22,13 @@ import re
 import ssl
 import typing as t
 import warnings
-from os import path
+from contextlib import nullcontext
+from os import (
+    path,
+    urandom,
+)
 
+import mock
 from freezegun import freeze_time
 
 import neo4j
@@ -43,7 +48,18 @@ from .. import (
     test_subtest_skips,
     totestkit,
 )
-from .._warning_check import warnings_check
+from .._preview_imports import (
+    AadChoiceDecryption,
+    AadChoiceEncryption,
+    AsyncEncapsulatedKeyRecordRepository,
+    AsyncEnvelopePropertyEncryptionProfile,
+    AsyncKeyEncapsulationServices,
+    KeyChoice,
+)
+from .._warning_check import (
+    PROPERTY_ENCRYPTION_WARNING,
+    warnings_check,
+)
 from ..exceptions import MarkdAsDriverError
 from ..test_config import (
     FEATURES,
@@ -53,6 +69,7 @@ from ..test_config import (
 
 if t.TYPE_CHECKING:
     from neo4j._auth_management import ClientCertificate
+    from neo4j.property_encryption import EncapsulatedKeyRecord
 
     T = t.TypeVar("T")
     P = t.ParamSpec("P")
@@ -225,6 +242,11 @@ async def new_driver(backend, data):
     )
     if data["uri"].startswith("http://") or data["uri"].startswith("https://"):
         expected_warnings.append((PreviewWarning, r".*\bQuery API/HTTP\b.*"))
+    property_encryption_profiles = data.get("propertyEncryptionProfiles")
+    if property_encryption_profiles is not None:
+        _configure_property_encryption_profiles(
+            backend, kwargs, property_encryption_profiles, expected_warnings
+        )
 
     with warnings_check(expected_warnings):
         driver = neo4j.AsyncGraphDatabase.driver(
@@ -237,6 +259,284 @@ async def new_driver(backend, data):
     key = backend.next_key()
     backend.drivers[key] = driver
     await backend.send_response("Driver", {"id": key})
+
+
+def _configure_property_encryption_profiles(
+    backend,
+    kwargs,
+    profiles,
+    expected_warnings,
+):
+    class TestKitKeyRecordRepo(AsyncEncapsulatedKeyRecordRepository):
+        def __init__(self, repository_id):
+            self._repository_id = repository_id
+
+        async def find_by_id(self, id: str) -> EncapsulatedKeyRecord | None:
+            key = backend.next_key()
+            await backend.send_response(
+                "EncapsulatedKeyRepositoryFindByIdRequest",
+                {
+                    "id": key,
+                    "repositoryId": self._repository_id,
+                    "keyId": id,
+                },
+            )
+            if not await backend.process_request():
+                # connection was closed before end of next message
+                return None
+            if key not in backend.key_record_find_by_id_supplies:
+                raise RuntimeError(
+                    "Backend did not receive expected "
+                    "EncapsulatedKeyRepositoryFindByIdCompleted "
+                    f"message for id {key}"
+                )
+            return backend.key_record_find_by_id_supplies.pop(key)
+
+        async def find_by_alias(
+            self, alias: str
+        ) -> EncapsulatedKeyRecord | None:
+            key = backend.next_key()
+            await backend.send_response(
+                "EncapsulatedKeyRepositoryFindByAliasRequest",
+                {
+                    "id": key,
+                    "repositoryId": self._repository_id,
+                    "alias": alias,
+                },
+            )
+            if not await backend.process_request():
+                # connection was closed before end of next message
+                return None
+            if key not in backend.key_record_find_by_alias_supplies:
+                raise RuntimeError(
+                    "Backend did not receive expected "
+                    "EncapsulatedKeyRepositoryFindByAliasCompleted "
+                    f"message for id {key}"
+                )
+            return backend.key_record_find_by_alias_supplies.pop(key)
+
+        async def create(
+            self,
+            alias: str | None,
+            encapsulation: bytes,
+            metadata: t.Mapping[str, str],
+        ) -> EncapsulatedKeyRecord:
+            key = backend.next_key()
+            await backend.send_response(
+                "EncapsulatedKeyRepositoryCreateRequest",
+                {
+                    "id": key,
+                    "repositoryId": self._repository_id,
+                    "alias": alias,
+                    "encapsulation": encapsulation.hex(" "),
+                    "metadata": metadata,
+                },
+            )
+            if not await backend.process_request():
+                # connection was closed before end of next message
+                raise RuntimeError("TestKit connection lost")
+            if key not in backend.key_record_create_supplies:
+                raise RuntimeError(
+                    "Backend did not receive expected "
+                    "EncapsulatedKeyRepositoryCreateCompleted "
+                    f"message for id {key}"
+                )
+            return backend.key_record_create_supplies.pop(key)
+
+        async def set_alias_by_id(self, id: str, alias: str | None) -> None:
+            key = backend.next_key()
+            await backend.send_response(
+                "EncapsulatedKeyRepositorySetAliasRequest",
+                {
+                    "id": key,
+                    "repositoryId": self._repository_id,
+                    "keyId": id,
+                    "alias": alias,
+                },
+            )
+            if not await backend.process_request():
+                # connection was closed before end of next message
+                return
+            if key not in backend.key_record_set_alias_supplies:
+                raise RuntimeError(
+                    "Backend did not receive expected "
+                    "EncapsulatedKeyRepositorySetAliasCompleted "
+                    f"message for id {key}"
+                )
+            backend.key_record_set_alias_supplies.pop(key)
+
+        async def delete_by_id(self, id: str) -> None:
+            key = backend.next_key()
+            await backend.send_response(
+                "EncapsulatedKeyRepositoryDeleteRequest",
+                {
+                    "id": key,
+                    "repositoryId": self._repository_id,
+                    "keyId": id,
+                },
+            )
+            if not await backend.process_request():
+                # connection was closed before end of next message
+                return
+            if key not in backend.key_record_delete_supplies:
+                raise RuntimeError(
+                    "Backend did not receive expected "
+                    "EncapsulatedKeyRepositoryDeleteCompleted "
+                    f"message for id {key}"
+                )
+            backend.key_record_delete_supplies.pop(key)
+
+    property_encryption_profiles = []
+    for profile in profiles:
+        name = profile["name"]
+        repository_id = profile["repositoryId"]
+        if "kek" in profile:
+            kek = bytes.fromhex(profile["kek"])
+        else:
+            kek = urandom(32)
+        repository = backend.key_record_repositories.get(repository_id)
+        if repository is None:
+            repository = TestKitKeyRecordRepo(repository_id)
+            backend.key_record_repositories[repository_id] = repository
+        with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+            encapsulation_service = AsyncKeyEncapsulationServices.local(kek)
+        with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+            profile_arg = AsyncEnvelopePropertyEncryptionProfile(
+                name,
+                key_encapsulation_service=encapsulation_service,
+                key_repository=repository,
+            )
+        property_encryption_profiles.append(profile_arg)
+
+    if property_encryption_profiles:
+        kwargs["property_encryption_profiles"] = property_encryption_profiles
+        expected_warnings.append(PROPERTY_ENCRYPTION_WARNING)
+
+
+@request_handler
+async def encapsulated_key_repository_find_by_id_completed(backend, data):
+    request_id = data["requestId"]
+    record = fromtestkit.to_encapsulated_key_record(data, "record")
+    backend.key_record_find_by_id_supplies[request_id] = record
+
+
+@request_handler
+async def encapsulated_key_repository_find_by_alias_completed(backend, data):
+    request_id = data["requestId"]
+    record = fromtestkit.to_encapsulated_key_record(data, "record")
+    backend.key_record_find_by_alias_supplies[request_id] = record
+
+
+@request_handler
+async def encapsulated_key_repository_create_completed(backend, data):
+    request_id = data["requestId"]
+    record = fromtestkit.to_encapsulated_key_record(data, "record")
+    backend.key_record_create_supplies[request_id] = record
+
+
+@request_handler
+async def encapsulated_key_repository_set_alias_completed(backend, data):
+    request_id = data["requestId"]
+    backend.key_record_set_alias_supplies[request_id] = None
+
+
+@request_handler
+async def encapsulated_key_repository_delete_completed(backend, data):
+    request_id = data["requestId"]
+    backend.key_record_delete_supplies[request_id] = None
+
+
+@request_handler
+async def encrypt_to_bytes(backend, data):
+    def mocked_urandom(n):
+        if n != len(iv):
+            raise ValueError(f"Expected {len(iv)} bytes, but got {n} bytes")
+        return iv
+
+    driver = backend.drivers[data["driverId"]]
+    value = fromtestkit.to_param(data["value"])
+    aad = data.get(data["aad"])
+    if aad is not None:
+        aad = fromtestkit.to_param(data["aad"])
+        with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+            aad_choice = AadChoiceEncryption(aad)
+    else:
+        with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+            aad_choice = AadChoiceEncryption.none()
+    profile_name = data.get("profileName")
+    key_alias = data.get("keyAlias")
+    key_id = data.get("keyId")
+    with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+        key_choice = KeyChoice(id=key_id, alias=key_alias)
+    iv = data.get("iv")
+
+    with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+        encryption = driver.property_encryption()
+
+    mock_iv = nullcontext()
+    if iv is not None:
+        from neo4j._property_encryption import profile_envelope_impl
+
+        mock_iv = mock.patch.object(
+            profile_envelope_impl.os, "urandom", side_effect=mocked_urandom
+        )
+
+    with mock_iv:
+        encrypted = await encryption.encrypt_to_bytes(
+            value,
+            aad=aad_choice,
+            profile_name=profile_name,
+            key_choice=key_choice,
+        )
+
+    await backend.send_response(
+        "EncryptedValue",
+        {"encryptedBytes": encrypted.hex(" ")},
+    )
+
+
+@request_handler
+async def decrypt(backend, data):
+    driver = backend.drivers[data["driverId"]]
+    value = bytes.fromhex(data["value"])
+    aad = data.get("aad")
+    if aad is not None:
+        assert data["usePersistedAad"] is False
+        aad = fromtestkit.to_param(data["aad"])
+        with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+            aad_choice = AadChoiceDecryption(aad)
+    else:
+        assert data["usePersistedAad"] is True
+        with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+            aad_choice = AadChoiceDecryption.external()
+
+    with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+        encryption = driver.property_encryption()
+
+    value = await encryption.decrypt(value, aad=aad_choice)
+
+    await backend.send_response(
+        "DecryptedValue",
+        {"decryptedValue": totestkit.field(value)},
+    )
+
+
+@request_handler
+async def create_encapsulated_key(backend, data):
+    driver = backend.drivers[data["driverId"]]
+    alias = data.get("alias")
+    profile_name = data.get("profileName")
+
+    with warnings_check((PROPERTY_ENCRYPTION_WARNING,)):
+        encryption = driver.property_encryption()
+    key_manager = encryption.key_manager(profile_name)
+
+    encapsulated_key = await key_manager.create(alias=alias)
+
+    await backend.send_response(
+        "EncapsulatedKey",
+        {"id": encapsulated_key.id, "alias": encapsulated_key.alias},
+    )
 
 
 @request_handler

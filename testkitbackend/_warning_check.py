@@ -18,6 +18,8 @@ import re
 import warnings
 from contextlib import contextmanager
 
+from neo4j.warnings import PreviewWarning
+
 
 @contextmanager
 def warning_check(category, message):
@@ -62,3 +64,6 @@ def warnings_check(category_message_pairs):
                 f"Expected warning not found: {category!r} {matcher.pattern!r}"
             )
         warn_log.pop(match)
+
+
+PROPERTY_ENCRYPTION_WARNING = (PreviewWarning, r".*\bProperty encryption\b.*")
