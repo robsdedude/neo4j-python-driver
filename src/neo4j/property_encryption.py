@@ -60,6 +60,7 @@ from ._async.property_encryption import (
     AsyncEncapsulatedKeyRecordRepository,
     AsyncEnvelopePropertyEncryptionProfile,
     AsyncKeyEncapsulationService,
+    AsyncKeyEncapsulationServices,
     AsyncPropertyEncryption,
     AsyncPropertyEncryptionProfile,
 )
@@ -77,6 +78,7 @@ from ._sync.property_encryption import (
     EncapsulatedKeyRecordRepository,
     EnvelopePropertyEncryptionProfile,
     KeyEncapsulationService,
+    KeyEncapsulationServices,
     PropertyEncryption,
     PropertyEncryptionProfile,
 )
@@ -89,6 +91,7 @@ __all__ = [
     "AsyncEncapsulatedKeyRecordRepository",
     "AsyncEnvelopePropertyEncryptionProfile",
     "AsyncKeyEncapsulationService",
+    "AsyncKeyEncapsulationServices",
     "AsyncPropertyEncryption",
     "AsyncPropertyEncryptionProfile",
     "EncapsulatedKeyRecord",
@@ -98,6 +101,7 @@ __all__ = [
     "KeyEncapsulationOptions",
     "KeyEncapsulationResult",
     "KeyEncapsulationService",
+    "KeyEncapsulationServices",
     "PropertyEncryption",
     "PropertyEncryptionProfile",
 ]
