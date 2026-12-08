@@ -73,7 +73,7 @@ def test_encrypt(
     encypted = encrypt(value, aad, key_choice, profile)
 
     mocked_encrypt_primitive.assert_called_once_with(
-        value, aad, key.secret_key, profile.name
+        value, aad, key.secret_key, key_record.id, profile.name
     )
     struct = mocked_encrypt_primitive.call_return_values[0]
     mocked_struct_encode.assert_called_once_with(struct)

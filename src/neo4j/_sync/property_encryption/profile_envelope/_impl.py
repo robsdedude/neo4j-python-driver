@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from .... import _typing as t
 from ...._property_encryption import profile_envelope_impl
 from ...._property_encryption.impl import encode_encrypted_struct
@@ -45,7 +47,9 @@ def encrypt(
     profile: EnvelopePropertyEncryptionProfile,
 ) -> bytes:
     key = _get_key(profile, key_choice)
-    struct = profile_envelope_impl.encrypt(value, aad, key, profile.name)
+    struct = profile_envelope_impl.encrypt(
+        value, aad, key.key, key.id, profile.name
+    )
     return encode_encrypted_struct(struct)
 
 
@@ -57,13 +61,19 @@ def decrypt(
     metadata = profile_envelope_impl.load_metadata(struct.metadata)
     key = _get_key_by_id(profile, metadata["key_id"])
     return profile_envelope_impl.decrypt(
-        struct, metadata, aad, profile.name, key
+        struct, metadata, aad, profile.name, key.key
     )
+
+
+@dataclasses.dataclass
+class Key:
+    id: str
+    key: bytes
 
 
 def _get_key(
     profile: EnvelopePropertyEncryptionProfile, key_choice: KeyChoice
-) -> bytes:
+) -> Key:
     if key_choice._alias is not None:
         return _get_key_by_alias(profile, key_choice._alias)
     assert key_choice._id is not None
@@ -72,16 +82,16 @@ def _get_key(
 
 def _get_key_by_id(
     profile: EnvelopePropertyEncryptionProfile, key_id: str
-) -> bytes:
+) -> Key:
     decap_key = profile._key_cache.get(key_id)
     if decap_key is not None:
-        return decap_key
+        return Key(key_id, decap_key)
     return _load_key_by_id(profile, key_id)
 
 
 def _get_key_by_alias(
     profile: EnvelopePropertyEncryptionProfile, alias: str
-) -> bytes:
+) -> Key:
     key_id = profile._key_alias_cache.get(alias)
     if key_id is not None:
         return _load_key_by_id(profile, key_id)
@@ -91,7 +101,7 @@ def _get_key_by_alias(
 
 def _load_key_by_id(
     profile: EnvelopePropertyEncryptionProfile, key_id: str
-) -> bytes:
+) -> Key:
     key_repository = profile._key_repository
     encap_key = key_repository.find_by_id(key_id)
     if encap_key is None:
@@ -103,7 +113,7 @@ def _load_key_by_id(
 
 def _load_key_by_alias(
     profile: EnvelopePropertyEncryptionProfile, alias: str
-) -> bytes:
+) -> Key:
     key_repository = profile._key_repository
     encap_key = key_repository.find_by_alias(alias)
     if encap_key is None:
@@ -114,10 +124,10 @@ def _load_key_by_alias(
 
 def _decapsulate_key(
     profile: EnvelopePropertyEncryptionProfile, key: EncapsulatedKeyRecord
-) -> bytes:
+) -> Key:
     if key.alias is not None:
         profile._key_alias_cache.set(key.alias, key.id)
     service = profile._key_encapsulation_service
     decap_key = service.decapsulate(key.encapsulation, key.metadata)
     profile._key_cache.set(key.id, decap_key)
-    return decap_key
+    return Key(key.id, decap_key)

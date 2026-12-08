@@ -243,6 +243,7 @@ def mocked_encrypt(
     value: object,
     aad: AadChoiceEncryption,
     key: bytes,
+    key_id: str,
     profile_name: str,
 ) -> EncryptedStruct:
     return EncryptedStruct(

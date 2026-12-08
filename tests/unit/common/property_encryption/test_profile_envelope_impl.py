@@ -41,6 +41,7 @@ from ...._optional_deps import mark_skip_if_crypto_dependencies_missing
 
 
 KEY = bytes(range(32))
+KEY_ID = "my-cool-key-id🔥️"
 IV = bytes(range(12))
 ENCODED_VALUE = b"encoded value"
 VALUE_SCHEME_VERSION = SchemeVersion(2, 3)
@@ -182,9 +183,10 @@ def test_encrypt(with_aad, mocker) -> None:
     )
     mocked_urandom = mocker.patch("os.urandom", return_value=IV)
 
-    encrypted = encrypt(value, aad, KEY, profile_name)
+    encrypted = encrypt(value, aad, KEY, KEY_ID, profile_name)
 
     expected_metadata: dict[str, object] = {
+        "key_id": KEY_ID,
         "iv": IV,
     }
     if with_aad:
@@ -230,11 +232,11 @@ def test_encrypt_key_length(key_length: int, mocker) -> None:
         aad = AadChoiceEncryption.none()
 
     if key_length == 32:
-        encrypted = encrypt(object(), aad, key, "profile")
+        encrypted = encrypt(object(), aad, key, KEY_ID, "profile")
         assert isinstance(encrypted, EncryptedStruct)
     else:
         with pytest.raises(ValueError, match=r"\bkey length\b"):
-            encrypt(object(), aad, key, "profile")
+            encrypt(object(), aad, key, KEY_ID, "profile")
 
 
 def _make_decryption_data(

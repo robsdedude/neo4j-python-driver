@@ -73,7 +73,7 @@ async def test_encrypt(
     encypted = await encrypt(value, aad, key_choice, async_profile)
 
     mocked_encrypt_primitive.assert_called_once_with(
-        value, aad, key.secret_key, async_profile.name
+        value, aad, key.secret_key, key_record.id, async_profile.name
     )
     struct = mocked_encrypt_primitive.call_return_values[0]
     mocked_struct_encode.assert_called_once_with(struct)

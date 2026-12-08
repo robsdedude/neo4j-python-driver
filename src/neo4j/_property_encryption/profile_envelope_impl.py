@@ -109,10 +109,11 @@ def encrypt(
     value: object,
     aad: AadChoiceEncryption,
     key: bytes,
+    key_id: str,
     profile_name: str,
 ) -> EncryptedStruct:
     value_enc, value_enc_ver, type_name = BoltEncodingScheme.encode(value)
-    metadata: dict[str, object] = {}
+    metadata: dict[str, object] = {"key_id": key_id}
     encdoed_aad = b""
     if aad._value != AAD_CHOICE_NONE:
         encdoed_aad, add_enc_ver = BoltEncodingScheme.encode_add(aad._value)
