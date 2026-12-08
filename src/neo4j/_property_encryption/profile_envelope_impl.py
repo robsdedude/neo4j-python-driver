@@ -186,7 +186,7 @@ def _encrypt_encoded_value(
 
     if len(key) != 32:
         raise ValueError(f"Invalid key length: {len(key)} (must be 32).")
-    iv = os.urandom(12)
+    iv = _get_iv()
     aesgcm = AESGCM(key)
     cipher_output = aesgcm.encrypt(iv, data, aad)
     return _EncryptionResult(cipher_output=cipher_output, iv=iv)
@@ -214,3 +214,7 @@ def _recreate_aad(
         metadata["aad_encoding_scheme_minor"],
     )
     return BoltEncodingScheme.recreate_encoded_add(aad_value, aad_version)
+
+
+def _get_iv() -> bytes:
+    return os.urandom(12)

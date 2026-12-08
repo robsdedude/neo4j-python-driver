@@ -448,10 +448,8 @@ async def encapsulated_key_repository_delete_completed(backend, data):
 
 @request_handler
 async def encrypt_to_bytes(backend, data):
-    def mocked_urandom(n):
-        if n != len(iv):
-            raise ValueError(f"Expected {len(iv)} bytes, but got {n} bytes")
-        return iv
+    def iv_generator():
+        return bytes.fromhex(iv)
 
     driver = backend.drivers[data["driverId"]]
     value = fromtestkit.to_param(data["value"])
@@ -478,16 +476,18 @@ async def encrypt_to_bytes(backend, data):
         from neo4j._property_encryption import profile_envelope_impl
 
         mock_iv = mock.patch.object(
-            profile_envelope_impl.os, "urandom", side_effect=mocked_urandom
+            profile_envelope_impl, "_get_iv", side_effect=iv_generator
         )
 
-    with mock_iv:
+    with mock_iv as mocked_iv:
         encrypted = await encryption.encrypt_to_bytes(
             value,
             aad=aad_choice,
             profile_name=profile_name,
             key_choice=key_choice,
         )
+        if isinstance(mocked_iv, mock.Mock):
+            mocked_iv.assert_called()
 
     await backend.send_response(
         "EncryptedValue",
