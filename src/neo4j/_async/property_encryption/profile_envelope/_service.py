@@ -135,7 +135,7 @@ class _AsyncLocalKeyEncapsulationService(AsyncKeyEncapsulationService):
                 "Local key encapsulation service does not accept options."
             )
 
-        iv = os.urandom(16)
+        iv = os.urandom(12)
         mode = modes.GCM(iv)
         cipher = Cipher(self._algo, mode)
         secret_key = os.urandom(32)  # new random AES-256 key
@@ -175,9 +175,9 @@ class _AsyncLocalKeyEncapsulationService(AsyncKeyEncapsulationService):
                 "Metadata for decapsulation must contain a valid "
                 "base64-encoded 'iv'."
             ) from e
-        if len(iv) != 16:
+        if len(iv) != 12:
             raise ValueError(
-                "Metadata for decapsulation must contain a valid 16-byte 'iv'."
+                "Metadata for decapsulation must contain a valid 12-byte 'iv'."
             )
         try:
             mode = modes.GCM(iv, encapsulation[-16:])

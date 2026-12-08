@@ -114,7 +114,7 @@ async def test_local_factory_invalid_key(
 async def test_encapsulate(
     service: _AsyncLocalKeyEncapsulationService, mocker: MockFixture
 ) -> None:
-    iv = bytes(range(16))
+    iv = bytes(range(12))
     secret_key = bytes(range(32, 64))
     urandom = mocker.patch(
         "neo4j._async.property_encryption.profile_envelope._service"
@@ -129,7 +129,7 @@ async def test_encapsulate(
     # AES-GCM appends no padding, but requires a 16-byte authentication tag.
     assert len(result.encapsulation) == len(secret_key) + 16
     assert result.encapsulation[: len(secret_key)] != secret_key
-    assert urandom.call_args_list == [mocker.call(16), mocker.call(32)]
+    assert urandom.call_args_list == [mocker.call(12), mocker.call(32)]
 
 
 @mark_skip_if_crypto_dependencies_missing
@@ -209,7 +209,7 @@ async def test_decapsulate_rejects_invalid_base64_iv(
     assert exc_info.value.__cause__ is not None
 
 
-@pytest.mark.parametrize("iv_length", (0, 15, 17))
+@pytest.mark.parametrize("iv_length", (0, 1, 8, 11, 13, 16, 32))
 @mark_skip_if_crypto_dependencies_missing
 @mark_async_test
 async def test_decapsulate_rejects_invalid_iv_length(
@@ -221,7 +221,7 @@ async def test_decapsulate_rejects_invalid_iv_length(
         await service.decapsulate(b"encapsulated key", {"iv": iv_base64})
 
     assert str(exc_info.value) == (
-        "Metadata for decapsulation must contain a valid 16-byte 'iv'."
+        "Metadata for decapsulation must contain a valid 12-byte 'iv'."
     )
     assert exc_info.value.__cause__ is None
 
